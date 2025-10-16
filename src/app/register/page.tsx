@@ -275,6 +275,11 @@ export default function RegisterPage() {
 
       router.push("/dashboard");
     } catch (error: any) {
+      if (error.code === 'auth/cancelled-popup-request') {
+        // User closed the popup, do nothing.
+        return;
+      }
+
        if (error.name !== 'FirebaseError') {
         toast({
           title: "Google Sign-In Failed",
