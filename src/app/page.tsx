@@ -11,7 +11,7 @@ import {
   Eye,
   EyeOff,
 } from "lucide-react";
-import { doc, setDoc, getDoc } from "firebase/firestore";
+import { doc, setDoc, getDoc, updateDoc } from "firebase/firestore";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -110,8 +110,6 @@ export default function LoginPage() {
     try {
       const result: UserCredential = await signInWithPopup(auth, provider);
       const user = result.user;
-
-      // Check if user already exists in Firestore
       const userDocRef = doc(firestore, "users", user.uid);
       const userDoc = await getDoc(userDocRef);
 
@@ -124,32 +122,51 @@ export default function LoginPage() {
           avatar: user.photoURL,
           role: "User", // Default role
         };
-        await setDoc(userDocRef, newUser).catch(error => {
-           errorEmitter.emit('permission-error', new FirestorePermissionError({
-                path: userDocRef.path,
-                operation: 'create',
-                requestResourceData: newUser
-            }));
-             throw error;
-        });
-        toast({
-          title: "Account Created!",
-          description: "Welcome to Zimmah. Your account has been created.",
-        });
+        try {
+          await setDoc(userDocRef, newUser);
+          toast({
+            title: "Account Created!",
+            description: "Welcome to Zimmah. Your account has been created.",
+          });
+        } catch (error) {
+          errorEmitter.emit('permission-error', new FirestorePermissionError({
+              path: userDocRef.path,
+              operation: 'create',
+              requestResourceData: newUser
+          }));
+           throw error;
+        }
       } else {
-        toast({
-          title: "Login Successful!",
-          description: "Welcome back!",
-        });
+        // Existing user, update their profile picture/name if changed
+        const updatedData = {
+          fullName: user.displayName,
+          avatar: user.photoURL,
+        };
+        try {
+          await updateDoc(userDocRef, updatedData);
+          toast({
+            title: "Login Successful!",
+            description: "Welcome back!",
+          });
+        } catch(error) {
+          errorEmitter.emit('permission-error', new FirestorePermissionError({
+              path: userDocRef.path,
+              operation: 'update',
+              requestResourceData: updatedData
+          }));
+          throw error;
+        }
       }
 
       router.push("/dashboard");
     } catch (error: any) {
-      toast({
-        title: "Google Sign-In Failed",
-        description: error.message,
-        variant: "destructive",
-      });
+      if (error.name !== 'FirebaseError') {
+        toast({
+          title: "Google Sign-In Failed",
+          description: error.message,
+          variant: "destructive",
+        });
+      }
       console.error(error);
     }
   };
@@ -309,5 +326,3 @@ export default function LoginPage() {
     </div>
   );
 }
-
-    
