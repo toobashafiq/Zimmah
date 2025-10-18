@@ -275,7 +275,7 @@ export default function RegisterPage() {
 
       router.push("/dashboard");
     } catch (error: any) {
-      if (error.code === 'auth/cancelled-popup-request') {
+      if (error.code === 'auth/cancelled-popup-request' || error.code === 'auth/popup-closed-by-user') {
         // User closed the popup, do nothing.
         return;
       }
@@ -561,3 +561,5 @@ export default function RegisterPage() {
     </div>
   );
 }
+
+    
