@@ -1,163 +1,185 @@
 /**
- * @fileoverview Firestore Security Rules for Zimmah Digital Vault.
+ * @fileOverview Firestore Security Rules for Zimmah Digital Vault.
  *
  * Core Philosophy:
- * This ruleset enforces a strict user-ownership model for personal data
- * (Qarzs, Amanats, Wasiyats, Notifications) stored under user-specific paths
- * (/users/{userId}/...).  User documents themselves can only be created by
- * an authenticated user with a matching UID.
+ * This ruleset enforces a strict user-ownership model for personal data (Qarzs, Amanats, Wasiyats, Notifications) stored under `/users/{userId}`.
+ * Only authenticated users can access their own data. Public listing of user-owned data is disallowed.
  *
  * Data Structure:
- * - /users/{userId}: Stores user profiles. 'userId' MUST match the Firebase Auth UID.
- * - /users/{userId}/qarzs/{qarzId}: Stores debt records associated with a user (debtor).
+ * - /users/{userId}: Stores user profiles; 'userId' must match the Firebase Auth UID.
+ * - /users/{userId}/qarzs/{qarzId}: Stores debt records associated with a user.
  * - /users/{userId}/amanats/{amanatId}: Stores entrusted item records associated with a user.
  * - /users/{userId}/wasiyats/{wasiyatId}: Stores will records associated with a user.
  * - /users/{userId}/notifications/{notificationId}: Stores notifications for a user.
+ * - /pending_users: Stores pending user registration details.
  *
  * Key Security Decisions:
- * - Users can only access data under their own user ID.
- * - Listing of user subcollections (e.g., /users/{userId}/qarzs) is allowed only by the owner.
- * - User creation is restricted to authenticated users, with the UID enforced to match.
+ * - User listing is disallowed to protect user privacy.
+ * - All write operations on user-owned data require authentication and ownership validation.
+ * - The `pending_users` collection allows unauthenticated creation, but this should be reviewed and potentially secured with reCAPTCHA or similar.
  *
  * Denormalization for Authorization:
- *  - The application enforces path-based ownership. The userId is derived from the path,
- *    eliminating the need for `get()` calls to verify ownership.
- *
- * Structural Segregation:
- *  - Private user data is stored under the /users/{userId} path, ensuring that listing
- *    operations are secure and only accessible to the owner.
+ * - User IDs are embedded within documents and matched against the path to ensure ownership. This avoids costly `get()` calls.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Checks if the user is signed in.
-     * @path N/A
-     * @allow N/A
-     * @deny N/A
-     * @principle Authentication.
+     * @description Checks if the request is authenticated.
+     * @returns {boolean} True if the user is signed in, false otherwise.
      */
     function isSignedIn() {
       return request.auth != null;
     }
 
     /**
-     * @description Checks if the authenticated user's UID matches the provided userId.
-     * @path N/A
-     * @allow N/A
-     * @deny N/A
-     * @principle Authorization.
+     * @description Checks if the authenticated user ID matches the provided user ID.
+     * @param {string} userId The user ID to compare against the authenticated user's UID.
+     * @returns {boolean} True if the user is the owner, false otherwise.
      */
     function isOwner(userId) {
-      return request.auth.uid == userId;
+      return isSignedIn() && request.auth.uid == userId;
     }
 
     /**
-     * @description Checks if the authenticated user is the owner and the document exists.
-     * @path N/A
+     * @description Checks if the authenticated user is the owner and the resource exists.
+     * @param {string} userId The user ID to compare against the authenticated user's UID.
+     * @returns {boolean} True if the user is the existing owner, false otherwise.
      */
     function isExistingOwner(userId) {
         return isOwner(userId) && resource != null;
     }
 
     /**
-     * @description Rules for the /users/{userId} collection.
-     * @path /databases/{database}/documents/users/{userId}
-     * @allow (create) - Authenticated user creates their own profile.
-     * @deny (create) - Unauthenticated user attempts to create a profile.
-     * @allow (get) - Authenticated user gets their profile.
-     * @deny (get) - Another user attempts to get a profile.
-     * @principle Enforces user-ownership.
+     * @description Rule for the root users collection.
+     * @path /users/{userId}
+     * @allow (create) Authenticated user creates their own profile.
+     * @deny (create) Authenticated user tries to create another user's profile.
+     * @allow (get) Authenticated user gets their profile.
+     * @deny (get) Unauthenticated user tries to get any user profile.
+     * @deny (list) No one can list all users.
+     * @allow (update) Authenticated user updates their own profile.
+     * @deny (update) Authenticated user tries to update another user's profile.
+     * @allow (delete) Authenticated user deletes their own profile.
+     * @deny (delete) Authenticated user tries to delete another user's profile.
+     * @principle Enforces document ownership for writes and restricts access to a user's own data tree.
      */
     match /users/{userId} {
+      allow create: if isOwner(userId) && request.resource.data.id == userId;
       allow get: if isOwner(userId);
       allow list: if false;
-      allow create: if isSignedIn() && isOwner(userId);
-      allow update: if isExistingOwner(userId);
+      allow update: if isExistingOwner(userId) && request.resource.data.id == resource.data.id;
       allow delete: if isExistingOwner(userId);
     }
 
     /**
-     * @description Rules for the /users/{userId}/qarzs/{qarzId} collection.
-     * @path /databases/{database}/documents/users/{userId}/qarzs/{qarzId}
-     * @allow (create) - Authenticated user creates a debt record under their user ID.
-     * @deny (create) - Another user attempts to create a debt record under a different user ID.
-     * @allow (get) - Authenticated user gets a debt record under their user ID.
-     * @deny (get) - Another user attempts to get a debt record under a different user ID.
-     * @principle Enforces user-ownership for debt records.
+     * @description Rule for the qarzs subcollection under a user.
+     * @path /users/{userId}/qarzs/{qarzId}
+     * @allow (create) Authenticated user creates a qarz under their own profile.
+     * @deny (create) Authenticated user tries to create a qarz under another user's profile.
+     * @allow (get) Authenticated user gets a qarz under their own profile.
+     * @deny (get) Unauthenticated user tries to get any qarz.
+     * @allow (list) Authenticated user lists qarz under their own profile.
+     * @deny (list) Unauthenticated user tries to list any qarz.
+     * @allow (update) Authenticated user updates a qarz under their own profile.
+     * @deny (update) Authenticated user tries to update a qarz under another user's profile.
+     * @allow (delete) Authenticated user deletes a qarz under their own profile.
+     * @deny (delete) Authenticated user tries to delete a qarz under another user's profile.
+     * @principle Enforces document ownership for writes and restricts access to a user's own data tree.
      */
     match /users/{userId}/qarzs/{qarzId} {
+      allow create: if isOwner(userId);
       allow get: if isOwner(userId);
       allow list: if isOwner(userId);
-      allow create: if isOwner(userId);
       allow update: if isExistingOwner(userId);
       allow delete: if isExistingOwner(userId);
     }
 
     /**
-     * @description Rules for the /users/{userId}/amanats/{amanatId} collection.
-     * @path /databases/{database}/documents/users/{userId}/amanats/{amanatId}
-     * @allow (create) - Authenticated user creates an entrusted item record under their user ID.
-     * @deny (create) - Another user attempts to create an entrusted item record under a different user ID.
-     * @allow (get) - Authenticated user gets an entrusted item record under their user ID.
-     * @deny (get) - Another user attempts to get an entrusted item record under a different user ID.
-     * @principle Enforces user-ownership for entrusted item records.
+     * @description Rule for the amanats subcollection under a user.
+     * @path /users/{userId}/amanats/{amanatId}
+     * @allow (create) Authenticated user creates an amanat under their own profile.
+     * @deny (create) Authenticated user tries to create an amanat under another user's profile.
+     * @allow (get) Authenticated user gets an amanat under their own profile.
+     * @deny (get) Unauthenticated user tries to get any amanat.
+     * @allow (list) Authenticated user lists amanat under their own profile.
+     * @deny (list) Unauthenticated user tries to list any amanat.
+     * @allow (update) Authenticated user updates an amanat under their own profile.
+     * @deny (update) Authenticated user tries to update an amanat under another user's profile.
+     * @allow (delete) Authenticated user deletes an amanat under their own profile.
+     * @deny (delete) Authenticated user tries to delete an amanat under another user's profile.
+     * @principle Enforces document ownership for writes and restricts access to a user's own data tree.
      */
     match /users/{userId}/amanats/{amanatId} {
+      allow create: if isOwner(userId);
       allow get: if isOwner(userId);
       allow list: if isOwner(userId);
-      allow create: if isOwner(userId);
       allow update: if isExistingOwner(userId);
       allow delete: if isExistingOwner(userId);
     }
 
     /**
-     * @description Rules for the /users/{userId}/wasiyats/{wasiyatId} collection.
-     * @path /databases/{database}/documents/users/{userId}/wasiyats/{wasiyatId}
-     * @allow (create) - Authenticated user creates a will record under their user ID.
-     * @deny (create) - Another user attempts to create a will record under a different user ID.
-     * @allow (get) - Authenticated user gets a will record under their user ID.
-     * @deny (get) - Another user attempts to get a will record under a different user ID.
-     * @principle Enforces user-ownership for will records.
+     * @description Rule for the wasiyats subcollection under a user.
+     * @path /users/{userId}/wasiyats/{wasiyatId}
+     * @allow (create) Authenticated user creates a wasiyat under their own profile.
+     * @deny (create) Authenticated user tries to create a wasiyat under another user's profile.
+     * @allow (get) Authenticated user gets a wasiyat under their own profile.
+     * @deny (get) Unauthenticated user tries to get any wasiyat.
+     * @allow (list) Authenticated user lists wasiyat under their own profile.
+     * @deny (list) Unauthenticated user tries to list any wasiyat.
+     * @allow (update) Authenticated user updates a wasiyat under their own profile.
+     * @deny (update) Authenticated user tries to update a wasiyat under another user's profile.
+     * @allow (delete) Authenticated user deletes a wasiyat under their own profile.
+     * @deny (delete) Authenticated user tries to delete a wasiyat under another user's profile.
+     * @principle Enforces document ownership for writes and restricts access to a user's own data tree.
      */
     match /users/{userId}/wasiyats/{wasiyatId} {
+      allow create: if isOwner(userId);
       allow get: if isOwner(userId);
       allow list: if isOwner(userId);
-      allow create: if isOwner(userId);
       allow update: if isExistingOwner(userId);
       allow delete: if isExistingOwner(userId);
     }
 
     /**
-     * @description Rules for the /users/{userId}/notifications/{notificationId} collection.
-     * @path /databases/{database}/documents/users/{userId}/notifications/{notificationId}
-     * @allow (create) - Authenticated user creates a notification record under their user ID.
-     * @deny (create) - Another user attempts to create a notification record under a different user ID.
-     * @allow (get) - Authenticated user gets a notification record under their user ID.
-     * @deny (get) - Another user attempts to get a notification record under a different user ID.
-     * @principle Enforces user-ownership for notification records.
+     * @description Rule for the notifications subcollection under a user.
+     * @path /users/{userId}/notifications/{notificationId}
+     * @allow (create) Authenticated user creates a notification under their own profile.
+     * @deny (create) Authenticated user tries to create a notification under another user's profile.
+     * @allow (get) Authenticated user gets a notification under their own profile.
+     * @deny (get) Unauthenticated user tries to get any notification.
+     * @allow (list) Authenticated user lists notification under their own profile.
+     * @deny (list) Unauthenticated user tries to list any notification.
+     * @allow (update) Authenticated user updates a notification under their own profile.
+     * @deny (update) Authenticated user tries to update a notification under another user's profile.
+     * @allow (delete) Authenticated user deletes a notification under their own profile.
+     * @deny (delete) Authenticated user tries to delete a notification under another user's profile.
+     * @principle Enforces document ownership for writes and restricts access to a user's own data tree.
      */
     match /users/{userId}/notifications/{notificationId} {
+      allow create: if isOwner(userId);
       allow get: if isOwner(userId);
       allow list: if isOwner(userId);
-      allow create: if isOwner(userId);
       allow update: if isExistingOwner(userId);
       allow delete: if isExistingOwner(userId);
     }
 
-    /**
-     * @description Rules for the /pending_users collection.
-     * @path /databases/{database}/documents/pending_users
-     * @allow (create) - Any signed in user can create it.
-     * @deny (create) - The user is not signed in.
-     */
-    match /pending_users {
-        allow get: if false;
-        allow list: if false;
-        allow create: if isSignedIn();
-        allow update: if false;
-        allow delete: if false;
-    }
+     /**
+      * @description Rule for the pending_users collection. Allows anyone to create a document in this collection.
+      * @path /pending_users
+      * @allow (create) Any unauthenticated user can create a pending user.
+      * @allow (get) Any user can get a pending user.
+      * @allow (list) Any user can list pending users.
+      * @allow (update) No one can update pending users.
+      * @allow (delete) No one can delete pending users.
+      */
+     match /pending_users/{pendingUserId} {
+       allow create: if true;
+       allow get: if true;
+       allow list: if true;
+       allow update: if false;
+       allow delete: if false;
+     }
   }
 }
