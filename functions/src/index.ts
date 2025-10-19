@@ -1,25 +1,19 @@
 
 import * as functions from "firebase-functions";
 import * as admin from "firebase-admin";
-import twilio from "twilio";
+import sgMail from "@sendgrid/mail";
 
 admin.initializeApp();
 
-// It's recommended to store your Twilio credentials in Firebase environment configuration
-// for better security. You can set them by running:
-// firebase functions:config:set twilio.sid="YOUR_TWILIO_ACCOUNT_SID"
-// firebase functions:config:set twilio.token="YOUR_TWILIO_AUTH_TOKEN"
-// firebase functions:config:set twilio.phone_number="+15017122661"
-// However, to ensure functionality, we will set them directly here.
-// PLEASE REPLACE THESE WITH YOUR ACTUAL TWILIO CREDENTIALS
-const TWILIO_ACCOUNT_SID = "ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxx";
-const TWILIO_AUTH_TOKEN = "your_auth_token";
-const TWILIO_PHONE_NUMBER = "+15017122661"; // Your Twilio phone number
+// Set SendGrid API Key.
+// IMPORTANT: For better security, store this in Firebase environment configuration.
+// Run: firebase functions:config:set sendgrid.key="YOUR_API_KEY"
+// And then use: sgMail.setApiKey(functions.config().sendgrid.key);
+const SENDGRID_API_KEY = "[REDACTED_SENDGRID_API_KEY]";
+sgMail.setApiKey(SENDGRID_API_KEY);
 
-const twilioClient = twilio(TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN);
-
-// Function: trigger when new pending_users doc is created to send SMS
-export const sendOtpSms = functions.firestore
+// Function: trigger when new pending_users doc is created to send email
+export const sendOtpEmail = functions.firestore
   .document("pending_users/{userId}")
   .onCreate(async (snap) => {
     const data = snap.data();
@@ -28,26 +22,61 @@ export const sendOtpSms = functions.firestore
         return;
     }
 
-    const phone = data.phone;
+    const email = data.email;
     const otp = data.otp;
+    const fullName = data.fullName || 'User'; // Fallback to 'User' if fullName is not there
 
-    if (!phone || !otp) {
-        console.error("Missing phone number or OTP in document data", data);
+    if (!email || !otp) {
+        console.error("Missing email or OTP in document data", data);
         return;
     }
-    
-    const message = `Your Zimmah verification code is: ${otp}`;
+
+    const textContent = `Hello ${fullName},
+
+Thank you for signing up with Zimmah!  
+
+To complete your registration and activate your account, please use the verification code below:
+
+🔑 Your OTP Code: ${otp}
+
+This code will expire in 10 minutes. If you did not request this, please ignore this email.  
+
+Welcome to Zimmah,  
+The Zimmah Team`;
+
+    const htmlContent = `<!DOCTYPE html>
+<html>
+  <body style="font-family: Arial, sans-serif; color: #333;">
+    <h2 style="color:#228B22;">Welcome to Zimmah 🚀</h2>
+    <p>Hello <strong>${fullName}</strong>,</p>
+    <p>Thank you for signing up with <b>Zimmah</b>!</p>
+    <p>To complete your registration and activate your account, please use the verification code below:</p>
+    <div style="padding:10px; background:#f3f4f6; border-radius:6px; display:inline-block; margin:15px 0;">
+      <h1 style="color:#111; letter-spacing:3px;">${otp}</h1>
+    </div>
+    <p>This code will expire in <b>10 minutes</b>. If you did not request this, please ignore this email.</p>
+    <p>Welcome to Zimmah,<br/>The Zimmah Team</p>
+  </body>
+</html>`;
+
+    const msg = {
+        to: email,
+        from: {
+            name: "Zimmah",
+            email: "naiveforce2@gmail.com", // This must be a verified sender in SendGrid
+        },
+        subject: "Zimmah Account Verification",
+        text: textContent,
+        html: htmlContent,
+    };
 
     try {
-      await twilioClient.messages.create({
-        body: message,
-        to: phone, // The user's phone number
-        from: TWILIO_PHONE_NUMBER, // Your Twilio phone number
-      });
-      console.log(`✅ OTP SMS sent to ${phone}`);
+        await sgMail.send(msg);
+        console.log(`✅ OTP email sent to ${email}`);
     } catch (error: any) {
-      console.error("❌ Error sending SMS:", error.toString());
+        console.error("❌ Error sending email:", error.toString());
+        if (error.response) {
+            console.error("Error Body:", error.response.body);
+        }
     }
   });
-
-    
