@@ -48,7 +48,6 @@ export default function ChatbotPage() {
   });
 
   useEffect(() => {
-    // A more robust way to get the underlying element for scrolling
     const scrollAreaElement = (scrollAreaRef.current?.firstChild as HTMLElement)?.firstChild as HTMLElement;
     if (scrollAreaElement) {
         scrollAreaElement.scrollTo({
@@ -74,7 +73,7 @@ export default function ChatbotPage() {
                 description: result.error || "Failed to get chat response. Please try again.",
                 variant: "destructive"
             });
-             setMessages(prev => prev.filter(msg => msg !== userMessage)); // Remove user message on error
+             setMessages(prev => prev.filter(msg => msg !== userMessage));
         }
     });
   }
