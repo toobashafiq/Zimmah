@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import {
   User,
@@ -24,7 +24,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NaiveForceLogo, ZimmahLogo } from "@/components/icons";
 import { useAuth, useFirestore } from "@/firebase";
-import { signInWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, UserCredential } from "firebase/auth";
+import { signInWithEmailAndPassword, GoogleAuthProvider, signInWithRedirect, getRedirectResult, UserCredential } from "firebase/auth";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
@@ -78,6 +78,72 @@ export default function LoginPage() {
   const firestore = useFirestore();
   const router = useRouter();
   const { toast } = useToast();
+  const [isProcessingGoogleSignIn, setIsProcessingGoogleSignIn] = useState(false);
+
+
+  useEffect(() => {
+    if (!auth || !firestore || isProcessingGoogleSignIn) return;
+
+    setIsProcessingGoogleSignIn(true);
+    getRedirectResult(auth)
+      .then(async (result) => {
+        if (!result) {
+          setIsProcessingGoogleSignIn(false);
+          return;
+        };
+
+        const user = result.user;
+        const userDocRef = doc(firestore, "users", user.uid);
+        
+        try {
+            const userDoc = await getDoc(userDocRef);
+            if (!userDoc.exists()) {
+                const newUser = {
+                    uid: user.uid,
+                    fullName: user.displayName,
+                    email: user.email,
+                    avatar: user.photoURL,
+                    role: "User",
+                };
+                await setDoc(userDocRef, newUser);
+                toast({
+                    title: "Account Created!",
+                    description: "Welcome to Zimmah. Your account has been created.",
+                });
+            } else {
+                const updatedData = {
+                    fullName: user.displayName,
+                    avatar: user.photoURL,
+                };
+                await updateDoc(userDocRef, updatedData, { merge: true });
+                toast({
+                    title: "Login Successful!",
+                    description: "Welcome back!",
+                });
+            }
+            router.push("/dashboard");
+        } catch (error: any) {
+             errorEmitter.emit('permission-error', new FirestorePermissionError({
+                path: userDocRef.path,
+                operation: 'write',
+            }));
+            console.error(error);
+        } finally {
+          setIsProcessingGoogleSignIn(false);
+        }
+      })
+      .catch((error) => {
+        if (error.code !== 'auth/popup-closed-by-user' && error.code !== 'auth/cancelled-popup-request') {
+           toast({
+              title: "Google Sign-In Failed",
+              description: error.message,
+              variant: "destructive",
+           });
+        }
+        setIsProcessingGoogleSignIn(false);
+      });
+  }, [auth, firestore, router, toast, isProcessingGoogleSignIn]);
+
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -105,75 +171,8 @@ export default function LoginPage() {
 
   const handleGoogleSignIn = async () => {
     if (!auth || !firestore) return;
-
     const provider = new GoogleAuthProvider();
-    try {
-      const result: UserCredential = await signInWithPopup(auth, provider);
-      const user = result.user;
-      const userDocRef = doc(firestore, "users", user.uid);
-      const userDoc = await getDoc(userDocRef);
-
-      if (!userDoc.exists()) {
-        // New user, create a document in Firestore
-        const newUser = {
-          uid: user.uid,
-          fullName: user.displayName,
-          email: user.email,
-          avatar: user.photoURL,
-          role: "User", // Default role
-        };
-        try {
-          await setDoc(userDocRef, newUser);
-          toast({
-            title: "Account Created!",
-            description: "Welcome to Zimmah. Your account has been created.",
-          });
-        } catch (error) {
-          errorEmitter.emit('permission-error', new FirestorePermissionError({
-              path: userDocRef.path,
-              operation: 'create',
-              requestResourceData: newUser
-          }));
-           throw error;
-        }
-      } else {
-        // Existing user, update their profile picture/name if changed
-        const updatedData = {
-          fullName: user.displayName,
-          avatar: user.photoURL,
-        };
-        try {
-          await updateDoc(userDocRef, updatedData);
-          toast({
-            title: "Login Successful!",
-            description: "Welcome back!",
-          });
-        } catch(error) {
-          errorEmitter.emit('permission-error', new FirestorePermissionError({
-              path: userDocRef.path,
-              operation: 'update',
-              requestResourceData: updatedData
-          }));
-          throw error;
-        }
-      }
-
-      router.push("/dashboard");
-    } catch (error: any) {
-      if (error.code === 'auth/cancelled-popup-request' || error.code === 'auth/popup-closed-by-user') {
-        // User closed the popup, do nothing.
-        return;
-      }
-      
-      if (error.name !== 'FirebaseError') {
-        toast({
-          title: "Google Sign-In Failed",
-          description: error.message,
-          variant: "destructive",
-        });
-      }
-      console.error(error);
-    }
+    await signInWithRedirect(auth, provider);
   };
 
 
@@ -324,12 +323,8 @@ export default function LoginPage() {
       </div>
       <footer className="absolute bottom-4 text-center text-xs text-muted-foreground font-body">
         <div className="flex items-center gap-2">
-          <NaiveForceLogo className="h-6 w-6" />
-          <span>© 2024 Naive Force. All rights reserved.</span>
         </div>
       </footer>
     </div>
   );
 }
-
-    
