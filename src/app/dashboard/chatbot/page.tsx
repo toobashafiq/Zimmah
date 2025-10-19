@@ -48,11 +48,13 @@ export default function ChatbotPage() {
   });
 
   useEffect(() => {
-    if (scrollAreaRef.current) {
-      scrollAreaRef.current.scrollTo({
-        top: scrollAreaRef.current.scrollHeight,
-        behavior: 'smooth',
-      });
+    // A more robust way to get the underlying element for scrolling
+    const scrollAreaElement = (scrollAreaRef.current?.firstChild as HTMLElement)?.firstChild as HTMLElement;
+    if (scrollAreaElement) {
+        scrollAreaElement.scrollTo({
+            top: scrollAreaElement.scrollHeight,
+            behavior: 'smooth',
+        });
     }
   }, [messages]);
 
@@ -69,10 +71,10 @@ export default function ChatbotPage() {
         } else {
              toast({
                 title: "Error",
-                description: result.error,
+                description: result.error || "Failed to get chat response. Please try again.",
                 variant: "destructive"
             });
-             setMessages(prev => prev.slice(0, -1)); // Remove user message on error
+             setMessages(prev => prev.filter(msg => msg !== userMessage)); // Remove user message on error
         }
     });
   }
@@ -88,8 +90,8 @@ export default function ChatbotPage() {
       
       <Card className="flex-1 flex flex-col border-2">
           <CardContent className="flex-1 flex flex-col p-0">
-              <ScrollArea className="flex-1 p-6" ref={scrollAreaRef}>
-                 <div className="space-y-6">
+              <ScrollArea className="flex-1" ref={scrollAreaRef}>
+                 <div className="space-y-6 p-6">
                   {messages.map((msg, index) => (
                     <div key={index} className={cn("flex items-start gap-3", msg.role === 'user' ? 'justify-end' : 'justify-start')}>
                       {msg.role === 'bot' && (
@@ -112,8 +114,9 @@ export default function ChatbotPage() {
                         <Avatar className="h-8 w-8">
                             <AvatarFallback><Bot /></AvatarFallback>
                         </Avatar>
-                        <div className="max-w-md p-3 rounded-lg bg-muted">
-                           <Sparkles className="inline-block animate-pulse" />
+                        <div className="max-w-md p-3 rounded-lg bg-muted flex items-center gap-2">
+                           <Sparkles className="h-4 w-4 inline-block animate-pulse" />
+                           <span>Thinking...</span>
                         </div>
                      </div>
                   )}
@@ -131,6 +134,7 @@ export default function ChatbotPage() {
                             <Input
                               placeholder="Type your message..."
                               autoComplete="off"
+                              disabled={isPending}
                               {...field}
                             />
                           </FormControl>
