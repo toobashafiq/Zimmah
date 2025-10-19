@@ -130,8 +130,8 @@ export default function RegisterPage() {
         const otp = Math.floor(100000 + Math.random() * 900000).toString();
 
         const pendingUserData = {
+            fullName: values.fullName,
             email: values.email,
-            phone: values.phone,
             otp: otp,
             createdAt: serverTimestamp()
         };
@@ -143,7 +143,7 @@ export default function RegisterPage() {
             setStep(2);
             toast({
                 title: "Verification Code Sent",
-                description: "Please check your phone for the 6-digit OTP.",
+                description: "Please check your email for the 6-digit OTP.",
             });
         })
         .catch(error => {
@@ -169,7 +169,6 @@ export default function RegisterPage() {
         const q = query(
             collection(firestore, "pending_users"),
             where("email", "==", userDetails.email),
-            where("phone", "==", userDetails.phone),
             where("otp", "==", values.otp)
         );
 
@@ -419,16 +418,16 @@ export default function RegisterPage() {
                 <>
                 <CardHeader>
                     <CardTitle className="font-headline text-primary">Step 2: Verification</CardTitle>
-                    <CardDescription>Enter the code sent to your phone and set your password.</CardDescription>
+                    <CardDescription>Enter the code sent to your email and set your password.</CardDescription>
                 </CardHeader>
                 <CardContent>
                     <Form {...passwordForm}>
                         <form onSubmit={passwordForm.handleSubmit(onPasswordSubmit)} className="space-y-6">
                             <Alert>
-                                <Smartphone className="h-4 w-4" />
-                                <AlertTitle>Check your phone!</AlertTitle>
+                                <Mail className="h-4 w-4" />
+                                <AlertTitle>Check your email!</AlertTitle>
                                 <AlertDescription>
-                                    We've sent a 6-digit verification code to <strong>{userDetails?.phone}</strong>.
+                                    We've sent a 6-digit verification code to <strong>{userDetails?.email}</strong>.
                                 </AlertDescription>
                             </Alert>
                              <FormField
@@ -561,5 +560,3 @@ export default function RegisterPage() {
     </div>
   );
 }
-
-    

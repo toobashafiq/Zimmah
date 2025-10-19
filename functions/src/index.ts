@@ -9,8 +9,7 @@ admin.initializeApp();
 // IMPORTANT: For better security, store this in Firebase environment configuration.
 // Run: firebase functions:config:set sendgrid.key="YOUR_API_KEY"
 // And then use: sgMail.setApiKey(functions.config().sendgrid.key);
-const SENDGRID_API_KEY = "[REDACTED_SENDGRID_API_KEY]";
-sgMail.setApiKey(SENDGRID_API_KEY);
+sgMail.setApiKey(functions.config().sendgrid.key);
 
 // Function: trigger when new pending_users doc is created to send email
 export const sendOtpEmail = functions.firestore
