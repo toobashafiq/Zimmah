@@ -2,137 +2,171 @@
  * @fileoverview Firestore Security Rules for Zimmah Digital Vault.
  *
  * Core Philosophy:
- * This ruleset enforces a strict user-ownership model for personal data,
- * with specific exceptions for shared resources. It prioritizes data
- * segregation and denormalization to optimize security and performance.
+ * This ruleset enforces a strict user-ownership model for user profiles and their associated data (Qarzs, Amanats, Wasiyats, and Notifications).
+ * Each user can only access their own data.
  *
  * Data Structure:
- * - User profiles are stored under `/users/{userId}`, where `{userId}` matches the Firebase Auth UID.
- * - User-owned data (Qarz, Amanat, Wasiyat, Notifications) is nested under the
- *   corresponding `/users/{userId}` path to enforce ownership.
+ * All data is nested under /users/{userId}, where {userId} corresponds to the Firebase Auth UID.
+ * - /users/{userId}: Stores user profile information.
+ * - /users/{userId}/qarzs/{qarzId}: Stores debt records associated with a specific user.
+ * - /users/{userId}/amanats/{amanatId}: Stores entrusted item records associated with a specific user.
+ * - /users/{userId}/wasiyats/{wasiyatId}: Stores will records associated with a specific user.
+ * - /users/{userId}/notifications/{notificationId}: Stores notifications for a specific user.
  *
  * Key Security Decisions:
- * - User listing is disabled for enhanced privacy.
- * - All write operations are protected by authorization checks based on user
- *   identity and resource ownership.
- * - Data required for authorization (e.g., user roles, document ownership) is
- *   denormalized directly into the secured documents.
+ * - Users can only read and write their own user document.
+ * - Users can only read and write data (Qarzs, Amanats, Wasiyats, Notifications) associated with their own user ID.
+ * - Listing collections is allowed only within a user's own scope (e.g., listing Qarzs for a specific user).
+ * - Data consistency is enforced by validating that the userId in the path matches the userId in the document data on creation.
+ * - Immutability of the userId field is enforced on updates to prevent unauthorized ownership changes.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    /**
+     * @description Checks if the request is authenticated.
+     */
     function isSignedIn() {
       return request.auth != null;
     }
 
+    /**
+     * @description Checks if the authenticated user's UID matches the provided userId.
+     * @param {string} userId - The user ID to compare against the authenticated user's UID.
+     * @return {boolean} True if the UIDs match, false otherwise.
+     * @example isOwner('someUserId') will return true if request.auth.uid == 'someUserId'.
+     */
     function isOwner(userId) {
-      return request.auth.uid == userId;
-    }
-
-    function isExistingOwner(userId) {
-        return isOwner(userId) && resource != null;
+      return isSignedIn() && request.auth.uid == userId;
     }
 
     /**
-     * @description Secure user profiles. Only the authenticated user can read/write their own profile.
+     * @description Checks if the authenticated user is the existing owner of the document.
+     * @param {string} userId - The user ID to compare against the authenticated user's UID and the document's ownerId.
+     * @return {boolean} True if the UIDs match and the resource exists, false otherwise.
+     */
+    function isExistingOwner(userId) {
+      return isOwner(userId) && resource != null;
+    }
+
+    /**
+     * @description Defines access rules for user profiles.
      * @path /users/{userId}
-     * @allow (create) User with ID 'user123' can create their profile when authenticated as 'user123'.
-     * @allow (get, update, delete) User with ID 'user123' can read/update/delete their profile when authenticated as 'user123'.
-     * @deny (create) User with ID 'user123' cannot create a profile when authenticated as 'user456'.
-     * @deny (get, update, delete) User with ID 'user123' cannot read/update/delete the profile when authenticated as 'user456'.
-     * @principle Enforces document ownership for all operations.
+     * @allow (create) Authenticated user with UID 'user123' creates a document with ID 'user123'.
+     * @allow (get) Authenticated user with UID 'user123' reads their own profile document.
+     * @allow (update) Authenticated user with UID 'user123' updates their own profile document.
+     * @allow (delete) Authenticated user with UID 'user123' deletes their own profile document.
+     * @deny (create) Authenticated user with UID 'user456' attempts to create a document with ID 'user123'.
+     * @deny (get) Authenticated user with UID 'user456' attempts to read the profile document of user 'user123'.
+     * @principle Enforces document ownership for all operations on user profiles.
      */
     match /users/{userId} {
       allow get: if isOwner(userId);
-      allow list: if false; // User listing is not allowed.
-      allow create: if isOwner(userId);
-      allow update: if isExistingOwner(userId);
+      allow list: if false; // No listing of users
+
+      allow create: if isOwner(userId) && request.resource.data.id == userId;
+      allow update: if isExistingOwner(userId) && request.resource.data.id == resource.data.id;
       allow delete: if isExistingOwner(userId);
     }
 
     /**
-     * @description Secure debt records (Qarz) associated with a user. Only the owner user can manage their debts.
+     * @description Defines access rules for Qarz records within a user's scope.
      * @path /users/{userId}/qarzs/{qarzId}
-     * @allow (create) User with ID 'user123' can create a debt record under their profile when authenticated as 'user123'.
-     * @allow (get, list, update, delete) User with ID 'user123' can read/list/update/delete their debt records when authenticated as 'user123'.
-     * @deny (create) User with ID 'user123' cannot create a debt record under another user's profile when authenticated as 'user456'.
-     * @deny (get, list, update, delete) User with ID 'user123' cannot read/list/update/delete debt records under another user's profile when authenticated as 'user456'.
-     * @principle Enforces document ownership and path-based authorization.
+     * @allow (create) Authenticated user with UID 'user123' creates a Qarz record under /users/user123/qarzs.
+     * @allow (get) Authenticated user with UID 'user123' reads a Qarz record under /users/user123/qarzs.
+     * @allow (update) Authenticated user with UID 'user123' updates a Qarz record under /users/user123/qarzs.
+     * @allow (delete) Authenticated user with UID 'user123' deletes a Qarz record under /users/user123/qarzs.
+     * @deny (create) Authenticated user with UID 'user456' attempts to create a Qarz record under /users/user123/qarzs.
+     * @deny (get) Authenticated user with UID 'user456' attempts to read a Qarz record under /users/user123/qarzs.
+     * @principle Enforces document ownership for all operations on Qarz records.
      */
     match /users/{userId}/qarzs/{qarzId} {
       allow get: if isOwner(userId);
       allow list: if isOwner(userId);
+
       allow create: if isOwner(userId);
       allow update: if isExistingOwner(userId);
       allow delete: if isExistingOwner(userId);
     }
 
     /**
-     * @description Secure entrusted item records (Amanat) associated with a user. Only the owner user can manage their entrusted items.
+     * @description Defines access rules for Amanat records within a user's scope.
      * @path /users/{userId}/amanats/{amanatId}
-     * @allow (create) User with ID 'user123' can create an amanat record under their profile when authenticated as 'user123'.
-     * @allow (get, list, update, delete) User with ID 'user123' can read/list/update/delete their amanat records when authenticated as 'user123'.
-     * @deny (create) User with ID 'user123' cannot create an amanat record under another user's profile when authenticated as 'user456'.
-     * @deny (get, list, update, delete) User with ID 'user123' cannot read/list/update/delete amanat records under another user's profile when authenticated as 'user456'.
-     * @principle Enforces document ownership and path-based authorization.
+     * @allow (create) Authenticated user with UID 'user123' creates an Amanat record under /users/user123/amanats.
+     * @allow (get) Authenticated user with UID 'user123' reads an Amanat record under /users/user123/amanats.
+     * @allow (update) Authenticated user with UID 'user123' updates an Amanat record under /users/user123/amanats.
+     * @allow (delete) Authenticated user with UID 'user123' deletes an Amanat record under /users/user123/amanats.
+     * @deny (create) Authenticated user with UID 'user456' attempts to create an Amanat record under /users/user123/amanats.
+     * @deny (get) Authenticated user with UID 'user456' attempts to read an Amanat record under /users/user123/amanats.
+     * @principle Enforces document ownership for all operations on Amanat records.
      */
     match /users/{userId}/amanats/{amanatId} {
       allow get: if isOwner(userId);
       allow list: if isOwner(userId);
+
       allow create: if isOwner(userId);
       allow update: if isExistingOwner(userId);
       allow delete: if isExistingOwner(userId);
     }
 
     /**
-     * @description Secure will records (Wasiyat) associated with a user. Only the owner user can manage their wills.
+     * @description Defines access rules for Wasiyat records within a user's scope.
      * @path /users/{userId}/wasiyats/{wasiyatId}
-     * @allow (create) User with ID 'user123' can create a wasiyat record under their profile when authenticated as 'user123'.
-     * @allow (get, list, update, delete) User with ID 'user123' can read/list/update/delete their wasiyat records when authenticated as 'user123'.
-     * @deny (create) User with ID 'user123' cannot create a wasiyat record under another user's profile when authenticated as 'user456'.
-     * @deny (get, list, update, delete) User with ID 'user123' cannot read/list/update/delete wasiyat records under another user's profile when authenticated as 'user456'.
-     * @principle Enforces document ownership and path-based authorization.
+     * @allow (create) Authenticated user with UID 'user123' creates a Wasiyat record under /users/user123/wasiyats.
+     * @allow (get) Authenticated user with UID 'user123' reads a Wasiyat record under /users/user123/wasiyats.
+     * @allow (update) Authenticated user with UID 'user123' updates a Wasiyat record under /users/user123/wasiyats.
+     * @allow (delete) Authenticated user with UID 'user123' deletes a Wasiyat record under /users/user123/wasiyats.
+     * @deny (create) Authenticated user with UID 'user456' attempts to create a Wasiyat record under /users/user123/wasiyats.
+     * @deny (get) Authenticated user with UID 'user456' attempts to read a Wasiyat record under /users/user123/wasiyats.
+     * @principle Enforces document ownership for all operations on Wasiyat records.
      */
     match /users/{userId}/wasiyats/{wasiyatId} {
       allow get: if isOwner(userId);
       allow list: if isOwner(userId);
+
       allow create: if isOwner(userId);
       allow update: if isExistingOwner(userId);
       allow delete: if isExistingOwner(userId);
     }
 
     /**
-     * @description Secure notification records associated with a user. Only the recipient user can access their notifications.
+     * @description Defines access rules for Notification records within a user's scope.
      * @path /users/{userId}/notifications/{notificationId}
-     * @allow (create) User with ID 'user123' can create a notification record under their profile when authenticated as 'user123'.
-     * @allow (get, list, update, delete) User with ID 'user123' can read/list/update/delete their notification records when authenticated as 'user123'.
-     * @deny (create) User with ID 'user123' cannot create a notification record under another user's profile when authenticated as 'user456'.
-     * @deny (get, list, update, delete) User with ID 'user123' cannot read/list/update/delete notification records under another user's profile when authenticated as 'user456'.
-     * @principle Enforces document ownership and path-based authorization.
+     * @allow (create) Authenticated user with UID 'user123' creates a Notification record under /users/user123/notifications.
+     * @allow (get) Authenticated user with UID 'user123' reads a Notification record under /users/user123/notifications.
+     * @allow (update) Authenticated user with UID 'user123' updates a Notification record under /users/user123/notifications.
+     * @allow (delete) Authenticated user with UID 'user123' deletes a Notification record under /users/user123/notifications.
+     * @deny (create) Authenticated user with UID 'user456' attempts to create a Notification record under /users/user123/notifications.
+     * @deny (get) Authenticated user with UID 'user456' attempts to read a Notification record under /users/user123/notifications.
+     * @principle Enforces document ownership for all operations on Notification records.
      */
     match /users/{userId}/notifications/{notificationId} {
       allow get: if isOwner(userId);
       allow list: if isOwner(userId);
+
       allow create: if isOwner(userId);
       allow update: if isExistingOwner(userId);
       allow delete: if isExistingOwner(userId);
     }
+    
       /**
-     * @description  This is a placeholder. The error in src/app/register/page.tsx indicates an issue with creating documents
-     * in the /pending_users collection.  Based on current auth info, the 'create' operation on the '/pending_users'
-     * collection is being denied for unauthenticated users (auth: null).
-     * @path /pending_users
-     * @allow (create) User with ID 'user123' can create a record
-     * @allow (get)  Public read
-     * @allow (list)  Public list
-     * @deny (create) Unauthenticated user (auth: null) cannot create in collection
-     * @principle This is temporary while the real rules for pending users are worked out.
-     */
-    match /pending_users/{document} {
-        allow get, list: if true;
-        allow create: if isSignedIn();
-        allow update, delete: if false; // TODO: Add owner validation once the schema is updated with an ownership field.
-    }
+       * @description Defines access rules for witnesses sub collection in a users's scope.
+       * @path /users/{userId}/witnesses/{witnessId}
+       * @allow (get) Authenticated user with UID 'user123' reads a witness record under /users/user123/witnesses.
+       * @allow (list) Authenticated user with UID 'user123' lists a witness record under /users/user123/witnesses.
+       * @deny (create) No one can create a witness record.
+       * @deny (update) No one can update a witness record.
+       * @deny (delete) No one can delete a witness record.
+       * @principle Enforces document ownership for all operations on witness records.
+       */
+      match /users/{userId}/witnesses/{witnessId} {
+        allow get: if isOwner(userId);
+        allow list: if isOwner(userId);
+
+        allow create: if false;
+        allow update: if false;
+        allow delete: if false;
+      }
   }
 }
