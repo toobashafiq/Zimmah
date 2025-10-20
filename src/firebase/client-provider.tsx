@@ -20,7 +20,7 @@ export function FirebaseClientProvider({ children }: FirebaseClientProviderProps
 
   // Don't render anything on the server, or if services are not ready on client
   if (!firebaseServices) {
-      return <>{children}</>;
+      return null;
   }
 
   return (
@@ -33,3 +33,5 @@ export function FirebaseClientProvider({ children }: FirebaseClientProviderProps
     </FirebaseProvider>
   );
 }
+
+    

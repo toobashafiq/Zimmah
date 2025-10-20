@@ -23,7 +23,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ZimmahLogo } from "@/components/icons";
-import { useAuth, useFirestore, useFirebase } from "@/firebase";
+import { useAuth, useFirestore } from "@/firebase";
 import { signInWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, UserCredential } from "firebase/auth";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/hooks/use-toast";
@@ -74,7 +74,8 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const { auth, firestore } = useFirebase();
+  const auth = useAuth();
+  const firestore = useFirestore();
   const router = useRouter();
   const { toast } = useToast();
 
@@ -104,9 +105,10 @@ export default function LoginPage() {
 
   const handleGoogleSignIn = async () => {
     if (!auth || !firestore) return;
+
     const provider = new GoogleAuthProvider();
     try {
-      const result = await signInWithPopup(auth, provider);
+      const result: UserCredential = await signInWithPopup(auth, provider);
       const user = result.user;
       const userDocRef = doc(firestore, "users", user.uid);
       const userDoc = await getDoc(userDocRef);
@@ -119,25 +121,48 @@ export default function LoginPage() {
           avatar: user.photoURL,
           role: "User",
         };
-        await setDoc(userDocRef, newUser);
-        toast({
-          title: "Account Created!",
-          description: "Welcome to Zimmah. Your account has been created.",
-        });
+        try {
+          await setDoc(userDocRef, newUser);
+          toast({
+            title: "Account Created!",
+            description: "Welcome to Zimmah. Your account has been created.",
+          });
+        } catch(error) {
+           errorEmitter.emit('permission-error', new FirestorePermissionError({
+                path: userDocRef.path,
+                operation: 'create',
+                requestResourceData: newUser
+            }));
+             throw error;
+        }
       } else {
         const updatedData = {
-            fullName: user.displayName,
-            avatar: user.photoURL,
+          fullName: user.displayName,
+          avatar: user.photoURL,
         };
-        await updateDoc(userDocRef, updatedData);
-        toast({
-          title: "Login Successful!",
-          description: "Welcome back!",
-        });
+        try {
+          await updateDoc(userDocRef, updatedData);
+          toast({
+            title: "Login Successful!",
+            description: "Welcome back!",
+          });
+        } catch(error) {
+          errorEmitter.emit('permission-error', new FirestorePermissionError({
+              path: userDocRef.path,
+              operation: 'update',
+              requestResourceData: updatedData
+          }));
+          throw error;
+        }
       }
+
       router.push("/dashboard");
     } catch (error: any) {
-      if (error.code !== 'auth/popup-closed-by-user' && error.code !== 'auth/cancelled-popup-request') {
+      if (error.code === 'auth/cancelled-popup-request' || error.code === 'auth/popup-closed-by-user') {
+        return;
+      }
+
+       if (error.name !== 'FirebaseError') {
         toast({
           title: "Google Sign-In Failed",
           description: error.message,

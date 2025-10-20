@@ -37,7 +37,7 @@ import {
 } from "@/components/ui/tooltip";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/hooks/use-toast";
-import { useAuth, useFirestore, useFirebase } from "@/firebase";
+import { useAuth, useFirestore } from "@/firebase";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { errorEmitter } from "@/firebase/error-emitter";
 import { FirestorePermissionError } from "@/firebase/errors";
@@ -83,7 +83,8 @@ const GoogleIcon = () => (
 export default function RegisterPage() {
     const router = useRouter();
     const { toast } = useToast();
-    const { auth, firestore } = useFirebase();
+    const auth = useAuth();
+    const firestore = useFirestore();
     const [showPassword, setShowPassword] = useState(false);
     const [showConfirmPassword, setShowConfirmPassword] = useState(false);
     const [step, setStep] = useState(1);
