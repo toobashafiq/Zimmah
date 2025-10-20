@@ -1,164 +1,147 @@
 /**
- * @description This ruleset enforces a strict user-ownership model for most collections,
- *              with the exception of 'pending_users', which allows unauthenticated creation to facilitate user registration.
- *              All data is nested under /users/{userId}, providing clear ownership.
- * @dataStructure
- *  - /users/{userId}: Stores user profiles, accessible only by the user themselves.
- *  - /users/{userId}/qarzs/{qarzId}: Stores debt records, accessible only by the debtor (user).
- *  - /users/{userId}/amanats/{amanatId}: Stores entrusted items, accessible only by the owner (user).
- *  - /users/{userId}/wasiyats/{wasiyatId}: Stores wills, accessible only by the owner (user).
- *  - /users/{userId}/notifications/{notificationId}: Stores notifications, accessible only by the recipient (user).
- *  - /pending_users/{pendingUserId}: Stores temporary user registration data, accessible for creation by anyone, but not for reading, updating or deleting.
- * @keySecurityDecisions
- *  - User listing is disallowed to protect privacy.
- *  - The 'pending_users' collection allows unauthenticated 'create' operations to facilitate user registration. Other operations are denied.
+ * @file Firestore Security Rules for Zimmah Digital Vault.
+ *
+ * @core_philosophy This ruleset enforces a strict user-ownership model for all data
+ *  except for potential global roles like 'admin'.  Users can only access their own
+ *  data unless explicitly granted other permissions.
+ *
+ * @data_structure
+ *  - /users/{userId}: Stores user profiles, with 'userId' matching the Firebase Auth UID.
+ *  - /users/{userId}/qarzs/{qarzId}: Stores debt records (Qarz) owned by the user.
+ *  - /users/{userId}/amanats/{amanatId}: Stores entrusted item records (Amanat) owned by the user.
+ *  - /users/{userId}/wasiyats/{wasiyatId}: Stores will records (Wasiyat) owned by the user.
+ *  - /users/{userId}/notifications/{notificationId}: Stores notifications for a specific user.
+ *
+ * @key_security_decisions
+ *  - User listing is explicitly denied to prevent unauthorized access to user data.
+ *  - All write operations are protected by authorization checks, typically owner validation.
+ *
+ * @denormalization_for_authorization
+ *  - User roles are stored directly in the /users/{userId} document to avoid extra reads.
+ *  - Ownership is enforced through path-based matching (e.g., /users/{userId}/...).
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Allows creating temporary user registration data in 'pending_users'.
-     * @path /databases/{database}/documents/pending_users
-     * @allow (create) - Any unauthenticated user can create a document to initiate registration.
-     *          Example: An unauthenticated user provides their email and phone number.
-     * @deny (get, list, update, delete) - Prevents reading, listing, updating, or deleting any registration data.
-     *          Example: An attacker cannot read the 'otp' field of a pending user.
-     * @principle Allows create for unauthenticated users, denies get, list, update, and delete
+     * @description Secure access to user profiles. Users can only read and write their own profile data.
+     * @path /users/{userId}
+     * @allow (create) User with UID 'user_abc' can create their profile at /users/user_abc.
+     * @allow (get, update, delete) User with UID 'user_abc' can get, update, and delete their profile at /users/user_abc.
+     * @deny (create, get, update, delete) User with UID 'user_xyz' cannot access the profile at /users/user_abc.
+     * @principle Enforces document ownership for writes and restricts access to a user's own data.
      */
-    match /pending_users/{pendingUserId} {
-      allow create: if true;
-      allow get, list, update, delete: if false;
+    match /users/{userId} {
+      function isSignedIn() {
+        return request.auth != null;
+      }
+
+      function isOwner(userId) {
+        return request.auth.uid == userId;
+      }
+
+      allow get: if isSignedIn() && isOwner(userId);
+      allow list: if false; // User listing is not permitted.
+      allow create: if isSignedIn() && isOwner(userId);
+      allow update: if isSignedIn() && isOwner(userId);
+      allow delete: if isSignedIn() && isOwner(userId) && resource.data != null;
     }
 
     /**
-     * @description Enforces user-level access control for user profiles.
-     * @path /databases/{database}/documents/users/{userId}
-     * @allow (get, list) - Allows a user to read their own profile.
-     *          Example: User 'user_abc' can retrieve their own profile data.
-     * @allow (create) - Allows a user to create their own profile.
-     *          Example: User 'user_abc' can create their profile with matching id.
-     * @allow (update, delete) - Allows a user to update or delete their own profile.
-     *          Example: User 'user_abc' can change their name or address.
-     * @deny - Prevents unauthorized access or modification of user profiles.
-     *          Example: User 'user_xyz' cannot read, update, or delete 'user_abc' profile.
-     * @principle Enforces document ownership for all operations.
+     * @description Secure access to debt records (Qarz) associated with a specific user (debtor).
+     * @path /users/{userId}/qarzs/{qarzId}
+     * @allow (create) User with UID 'user_abc' can create a qarz under /users/user_abc/qarzs/qarz_123.
+     * @allow (get, update, delete) User with UID 'user_abc' can get, update, and delete their qarz under /users/user_abc/qarzs/qarz_123.
+     * @deny (create, get, update, delete) User with UID 'user_xyz' cannot access the qarz under /users/user_abc/qarzs/qarz_123.
+     * @principle Enforces document ownership for writes and restricts access to a user's own data.
      */
-    match /users/{userId} {
-      allow get, list: if isOwner(userId);
-      allow create: if isOwner(userId);
-      allow update: if isExistingOwner(userId);
-      allow delete: if isExistingOwner(userId);
-    
-
-      /**
-       * @description Enforces user-level access control for debt records (Qarzs).
-       * @path /databases/{database}/documents/users/{userId}/qarzs/{qarzId}
-       * @allow (get, list) - Allows a user to read their own debt records.
-       *          Example: User 'user_abc' can retrieve a list of their debt records.
-       * @allow (create) - Allows a user to create debt records associated with their profile.
-       *          Example: User 'user_abc' can create a new Qarz record under their user ID.
-       * @allow (update, delete) - Allows a user to update or delete their own debt records.
-       *          Example: User 'user_abc' can update the 'dueDate' of a Qarz record they own.
-       * @deny - Prevents unauthorized access or modification of debt records.
-       *          Example: User 'user_xyz' cannot read, update, or delete 'user_abc' debt records.
-       * @principle Enforces document ownership for all operations.
-       */
-      match /qarzs/{qarzId} {
-        allow get, list: if isOwner(userId);
-        allow create: if isOwner(userId);
-        allow update: if isExistingOwner(userId);
-        allow delete: if isExistingOwner(userId);
+    match /users/{userId}/qarzs/{qarzId} {
+      function isSignedIn() {
+        return request.auth != null;
       }
 
-      /**
-       * @description Enforces user-level access control for entrusted item records (Amanats).
-       * @path /databases/{database}/documents/users/{userId}/amanats/{amanatId}
-       * @allow (get, list) - Allows a user to read their own entrusted item records.
-       *          Example: User 'user_abc' can retrieve a list of their Amanat records.
-       * @allow (create) - Allows a user to create entrusted item records associated with their profile.
-       *          Example: User 'user_abc' can create a new Amanat record under their user ID.
-       * @allow (update, delete) - Allows a user to update or delete their own entrusted item records.
-       *          Example: User 'user_abc' can update the 'returnDate' of an Amanat record they own.
-       * @deny - Prevents unauthorized access or modification of entrusted item records.
-       *          Example: User 'user_xyz' cannot read, update, or delete 'user_abc' amanat records.
-       * @principle Enforces document ownership for all operations.
-       */
-      match /amanats/{amanatId} {
-        allow get, list: if isOwner(userId);
-        allow create: if isOwner(userId);
-        allow update: if isExistingOwner(userId);
-        allow delete: if isExistingOwner(userId);
+      function isOwner(userId) {
+        return request.auth.uid == userId;
       }
 
-      /**
-       * @description Enforces user-level access control for will records (Wasiyats).
-       * @path /databases/{database}/documents/users/{userId}/wasiyats/{wasiyatId}
-       * @allow (get, list) - Allows a user to read their own will records.
-       *          Example: User 'user_abc' can retrieve a list of their Wasiyat records.
-       * @allow (create) - Allows a user to create will records associated with their profile.
-       *          Example: User 'user_abc' can create a new Wasiyat record under their user ID.
-       * @allow (update, delete) - Allows a user to update or delete their own will records.
-       *          Example: User 'user_abc' can update the 'beneficiaries' of a Wasiyat record they own.
-       * @deny - Prevents unauthorized access or modification of will records.
-       *          Example: User 'user_xyz' cannot read, update, or delete 'user_abc' wasiyat records.
-       * @principle Enforces document ownership for all operations.
-       */
-      match /wasiyats/{wasiyatId} {
-        allow get, list: if isOwner(userId);
-        allow create: if isOwner(userId);
-        allow update: if isExistingOwner(userId);
-        allow delete: if isExistingOwner(userId);
+      allow get: if isSignedIn() && isOwner(userId);
+      allow list: if isSignedIn() && isOwner(userId);
+      allow create: if isSignedIn() && isOwner(userId);
+      allow update: if isSignedIn() && isOwner(userId) && resource.data != null;
+      allow delete: if isSignedIn() && isOwner(userId) && resource.data != null;
+    }
+
+    /**
+     * @description Secure access to entrusted item records (Amanat) associated with a specific user.
+     * @path /users/{userId}/amanats/{amanatId}
+     * @allow (create) User with UID 'user_abc' can create an amanat under /users/user_abc/amanats/amanat_123.
+     * @allow (get, update, delete) User with UID 'user_abc' can get, update, and delete their amanat under /users/user_abc/amanats/amanat_123.
+     * @deny (create, get, update, delete) User with UID 'user_xyz' cannot access the amanat under /users/user_abc/amanats/amanat_123.
+     * @principle Enforces document ownership for writes and restricts access to a user's own data.
+     */
+    match /users/{userId}/amanats/{amanatId} {
+      function isSignedIn() {
+        return request.auth != null;
       }
 
-      /**
-       * @description Enforces user-level access control for notification records.
-       * @path /databases/{database}/documents/users/{userId}/notifications/{notificationId}
-       * @allow (get, list) - Allows a user to read their own notification records.
-       *          Example: User 'user_abc' can retrieve a list of their notification records.
-       * @allow (create) - Allows a user to create notification records associated with their profile.
-       *          Example: User 'user_abc' (or a server process on their behalf) can create a new Notification record under their user ID.
-       * @allow (update, delete) - Allows a user to update or delete their own notification records.
-       *          Example: User 'user_abc' can update the 'message' of a Notification record they own.
-       * @deny - Prevents unauthorized access or modification of notification records.
-       *          Example: User 'user_xyz' cannot read, update, or delete 'user_abc' notification records.
-       * @principle Enforces document ownership for all operations.
-       */
-      match /notifications/{notificationId} {
-        allow get, list: if isOwner(userId);
-        allow create: if isOwner(userId);
-        allow update: if isExistingOwner(userId);
-        allow delete: if isExistingOwner(userId);
+      function isOwner(userId) {
+        return request.auth.uid == userId;
       }
+
+      allow get: if isSignedIn() && isOwner(userId);
+      allow list: if isSignedIn() && isOwner(userId);
+      allow create: if isSignedIn() && isOwner(userId);
+      allow update: if isSignedIn() && isOwner(userId) && resource.data != null;
+      allow delete: if isSignedIn() && isOwner(userId) && resource.data != null;
+    }
+
+    /**
+     * @description Secure access to will records (Wasiyat) associated with a specific user.
+     * @path /users/{userId}/wasiyats/{wasiyatId}
+     * @allow (create) User with UID 'user_abc' can create a wasiyat under /users/user_abc/wasiyats/wasiyat_123.
+     * @allow (get, update, delete) User with UID 'user_abc' can get, update, and delete their wasiyat under /users/user_abc/wasiyats/wasiyat_123.
+     * @deny (create, get, update, delete) User with UID 'user_xyz' cannot access the wasiyat under /users/user_abc/wasiyats/wasiyat_123.
+     * @principle Enforces document ownership for writes and restricts access to a user's own data.
+     */
+    match /users/{userId}/wasiyats/{wasiyatId} {
+      function isSignedIn() {
+        return request.auth != null;
+      }
+
+      function isOwner(userId) {
+        return request.auth.uid == userId;
+      }
+
+      allow get: if isSignedIn() && isOwner(userId);
+      allow list: if isSignedIn() && isOwner(userId);
+      allow create: if isSignedIn() && isOwner(userId);
+      allow update: if isSignedIn() && isOwner(userId) && resource.data != null;
+      allow delete: if isSignedIn() && isOwner(userId) && resource.data != null;
+    }
+
+    /**
+     * @description Secure access to notifications associated with a specific user.
+     * @path /users/{userId}/notifications/{notificationId}
+     * @allow (create) User with UID 'user_abc' can create a notification under /users/user_abc/notifications/notification_123.
+     * @allow (get, update, delete) User with UID 'user_abc' can get, update, and delete their notification under /users/user_abc/notifications/notification_123.
+     * @deny (create, get, update, delete) User with UID 'user_xyz' cannot access the notification under /users/user_abc/notifications/notification_123.
+     * @principle Enforces document ownership for writes and restricts access to a user's own data.
+     */
+    match /users/{userId}/notifications/{notificationId} {
+      function isSignedIn() {
+        return request.auth != null;
+      }
+
+      function isOwner(userId) {
+        return request.auth.uid == userId;
+      }
+
+      allow get: if isSignedIn() && isOwner(userId);
+      allow list: if isSignedIn() && isOwner(userId);
+      allow create: if isSignedIn() && isOwner(userId);
+      allow update: if isSignedIn() && isOwner(userId) && resource.data != null;
+      allow delete: if isSignedIn() && isOwner(userId) && resource.data != null;
     }
   }
-}
-
-/**
- * @description Checks if the request is authenticated.
- * @return {boolean} True if the request is authenticated, false otherwise.
- */
-function isSignedIn() {
-  return request.auth != null;
-}
-
-/**
- * @description Checks if the authenticated user's UID matches the provided userId.
- * @param {string} userId The user ID to compare against the authenticated user's UID.
- * @return {boolean} True if the UIDs match, false otherwise.
- * @example isOwner('user_abc') will return true if request.auth.uid is 'user_abc'.
- */
-function isOwner(userId) {
-  return isSignedIn() && request.auth.uid == userId;
-}
-
-/**
- * @description Checks if the authenticated user is the owner of an existing document.
- *              This function combines the ownership check with the existence check.
- * @param {string} userId The user ID to compare against the authenticated user's UID.
- * @return {boolean} True if the UIDs match and the document exists, false otherwise.
- * @example isExistingOwner('user_abc') will return true if request.auth.uid is 'user_abc' and the document exists.
- */
-function isExistingOwner(userId) {
-  return isOwner(userId) && resource != null;
 }
