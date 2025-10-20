@@ -79,7 +79,7 @@ export default function WitnessesPage() {
     })
     .catch(async (error) => {
         errorEmitter.emit("permission-error", new FirestorePermissionError({
-            path: collectionRef.path,
+            path: collectionPath,
             operation: "create",
             requestResourceData: witnessData,
         }));

@@ -6,11 +6,9 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { Info, ShieldCheck, Eye, EyeOff, Mail, KeyRound, Smartphone, User as UserIcon, Calendar, Lock } from "lucide-react";
+import { Info, ShieldCheck, Eye, EyeOff, Mail, KeyRound } from "lucide-react";
 import { createUserWithEmailAndPassword, updateProfile, GoogleAuthProvider, signInWithPopup, UserCredential } from "firebase/auth";
 import { setDoc, doc, collection, addDoc, serverTimestamp, getDocs, query, where, deleteDoc, getDoc, updateDoc } from "firebase/firestore";
-import { getStorage, ref, uploadBytes, getDownloadURL } from "firebase/storage";
-
 
 import { Button } from "@/components/ui/button";
 import {
@@ -39,7 +37,7 @@ import {
 } from "@/components/ui/tooltip";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/hooks/use-toast";
-import { useAuth, useFirestore } from "@/firebase";
+import { useAuth, useFirestore, useFirebase } from "@/firebase";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { errorEmitter } from "@/firebase/error-emitter";
 import { FirestorePermissionError } from "@/firebase/errors";
@@ -85,8 +83,7 @@ const GoogleIcon = () => (
 export default function RegisterPage() {
     const router = useRouter();
     const { toast } = useToast();
-    const auth = useAuth();
-    const firestore = useFirestore();
+    const { auth, firestore } = useFirebase();
     const [showPassword, setShowPassword] = useState(false);
     const [showConfirmPassword, setShowConfirmPassword] = useState(false);
     const [step, setStep] = useState(1);
@@ -228,13 +225,12 @@ export default function RegisterPage() {
       const userDoc = await getDoc(userDocRef);
 
       if (!userDoc.exists()) {
-        // New user, create a document in Firestore
         const newUser = {
           uid: user.uid,
           fullName: user.displayName,
           email: user.email,
           avatar: user.photoURL,
-          role: "User", // Default role
+          role: "User",
         };
         try {
           await setDoc(userDocRef, newUser);
@@ -251,7 +247,6 @@ export default function RegisterPage() {
              throw error;
         }
       } else {
-        // Existing user, update their profile picture/name if changed
         const updatedData = {
           fullName: user.displayName,
           avatar: user.photoURL,
@@ -275,7 +270,6 @@ export default function RegisterPage() {
       router.push("/dashboard");
     } catch (error: any) {
       if (error.code === 'auth/cancelled-popup-request' || error.code === 'auth/popup-closed-by-user') {
-        // User closed the popup, do nothing.
         return;
       }
 
@@ -550,7 +544,7 @@ export default function RegisterPage() {
             <CardContent>
                  <div className="mt-4 text-center text-sm">
                   Already have an account?{" "}
-                  <Link href="/" className="underline text-primary">
+                  <Link href="/login" className="underline text-primary">
                     Log in
                   </Link>
                 </div>
@@ -560,3 +554,5 @@ export default function RegisterPage() {
     </div>
   );
 }
+
+    
