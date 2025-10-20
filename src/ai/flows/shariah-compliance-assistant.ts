@@ -9,6 +9,7 @@
 
 import {ai} from '@/ai/genkit';
 import {z} from 'genkit';
+import { qarzText, amanatText, wasiyatText } from '@/ai/knowledge';
 
 const ShariahComplianceInputSchema = z.object({
   financialPractice: z
@@ -43,9 +44,9 @@ const shariahCompliancePrompt = ai.definePrompt({
   name: 'shariahCompliancePrompt',
   input: {schema: ShariahComplianceInputSchema},
   output: {schema: ShariahComplianceOutputSchema},
-  prompt: `You are an AI assistant specialized in Shariah-compliant finance.
+  prompt: `You are an AI assistant specialized in Shariah-compliant finance. Your answers MUST be based *only* on the provided religious texts.
 
-You will evaluate a given financial practice and provide tips and reminders to ensure adherence to Shariah principles. You will also determine if the practice is compliant and provide a reasoning for your determination.  Consider the user details, if available, when evaluating the financial practice.
+You will evaluate a given financial practice and provide tips and reminders to ensure adherence to Shariah principles. You will also determine if the practice is compliant and provide a reasoning for your determination. Consider the user details, if available, when evaluating the financial practice.
 
 Financial Practice: {{{financialPractice}}}
 User Details: {{{userDetails}}}
@@ -53,6 +54,19 @@ User Details: {{{userDetails}}}
 Respond in a helpful and informative manner.
 
 Ensure you answer the questions. Output the answer in JSON format.
+
+---
+HERE ARE THE RELIGIOUS TEXTS TO USE AS YOUR KNOWLEDGE BASE:
+
+**ON QARZ (DEBTS):**
+{{{qarzText}}}
+
+**ON AMANAT (TRUSTS):**
+{{{amanatText}}}
+
+**ON WASIYAT (WILLS):**
+{{{wasiyatText}}}
+---
 `,
 });
 
@@ -63,7 +77,7 @@ const shariahComplianceFlow = ai.defineFlow(
     outputSchema: ShariahComplianceOutputSchema,
   },
   async input => {
-    const {output} = await shariahCompliancePrompt(input);
+    const {output} = await shariahCompliancePrompt({...input, qarzText, amanatText, wasiyatText });
     return output!;
   }
 );
