@@ -10,6 +10,8 @@ import {
   ShieldCheck,
   Eye,
   EyeOff,
+  Users,
+  Linkedin,
 } from "lucide-react";
 import { doc, setDoc, getDoc, updateDoc } from "firebase/firestore";
 import { Button } from "@/components/ui/button";
@@ -29,8 +31,9 @@ import { useRouter } from "next/navigation";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
-import { errorEmitter } from "@/firebase/error-emitter";
-import { FirestorePermissionError } from "@/firebase/errors";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Separator } from "@/components/ui/separator";
 
 type Role = "User" | "Scholar" | "Admin";
 
@@ -56,6 +59,15 @@ const roles: { name: Role; icon: React.ElementType; description: string; classNa
     comingSoon: false,
   },
 ];
+
+const teamMembers = [
+    { name: "Abdullah khan", linkedin: "https://www.linkedin.com/in/abdullah-khan-3a0516252?utm_source=share&utm_campaign=share_via&utm_content=profile&utm_medium=android_app" },
+    { name: "Ifrah inayet khan", linkedin: "https://www.linkedin.com/in/ifrah-inayet-khan-61797b376?utm_source=share&utm_campaign=share_via&utm_content=profile&utm_medium=android_app" },
+    { name: "Tooba Shafiq", linkedin: "https://www.linkedin.com/in/tooba-shafiq?utm_source=share&utm_campaign=share_via&utm_content=profile&utm_medium=android_app" },
+    { name: "Bazela", linkedin: "https://www.linkedin.com/in/bazela-458744375?utm_source=share&utm_campaign=share_via&utm_content=profile&utm_medium=android_app" },
+    { name: "Dia Sabawon", linkedin: "https://www.linkedin.com/in/dia-sabawon-32a8702a9?utm_source=share&utm_campaign=share_via&utm_content=profile&utm_medium=android_app" },
+];
+
 
 const ADMIN_EMAIL = "naiveforce2@gmail.com";
 
@@ -132,7 +144,7 @@ export default function LoginPage() {
                 fullName: user.displayName,
                 avatar: user.photoURL,
             };
-            await updateDoc(userDocRef, updatedData);
+             await updateDoc(userDocRef, updatedData);
             toast({
                 title: "Login Successful!",
                 description: "Welcome back!",
@@ -147,18 +159,14 @@ export default function LoginPage() {
                 description: "You cancelled the Google Sign-in process.",
                 variant: "default"
             });
-        } else if (error.name === 'FirebaseError' && error.code.startsWith('auth/')) {
-             // This case is for Firestore permission errors, which are now handled by our emitter.
-             // We let the emitter system handle it.
-        }
-        else {
+        } else {
             toast({
-                title: "An Unknown Error Occurred",
+                title: "Google Sign-In Error",
                 description: "Something went wrong during Google Sign-in. Please try again.",
                 variant: "destructive",
             });
+            console.error("Google Sign-In Error:", error);
         }
-        console.error("Google Sign-In Error:", error);
     }
 };
 
@@ -174,6 +182,41 @@ export default function LoginPage() {
            <p className="text-muted-foreground mt-2 font-body text-lg md:text-xl">
             Your Digital Vault for Shariah-Compliant Assets
           </p>
+          <Dialog>
+            <DialogTrigger asChild>
+                <Button variant="outline" className="mt-6">
+                    <Users className="mr-2 h-4 w-4" />
+                    Meet the Team
+                </Button>
+            </DialogTrigger>
+            <DialogContent className="sm:max-w-[425px]">
+                <DialogHeader>
+                    <DialogTitle className="text-primary font-headline">Our Team</DialogTitle>
+                    <DialogDescription>
+                        The dedicated individuals behind Zimmah.
+                    </DialogDescription>
+                </DialogHeader>
+                <Separator />
+                <div className="space-y-4 py-4">
+                    {teamMembers.map((member, index) => (
+                        <div key={index} className="flex items-center justify-between">
+                            <div className="flex items-center gap-4">
+                                <Avatar>
+                                    <AvatarFallback>{member.name.split(' ').map(n => n[0]).join('')}</AvatarFallback>
+                                </Avatar>
+                                <span className="font-medium">{member.name}</span>
+                            </div>
+                            <Button asChild variant="ghost" size="icon">
+                                <a href={member.linkedin} target="_blank" rel="noopener noreferrer">
+                                    <Linkedin className="h-5 w-5 text-blue-700" />
+                                    <span className="sr-only">LinkedIn</span>
+                                </a>
+                            </Button>
+                        </div>
+                    ))}
+                </div>
+            </DialogContent>
+          </Dialog>
         </header>
 
         <main className="w-full max-w-md">
