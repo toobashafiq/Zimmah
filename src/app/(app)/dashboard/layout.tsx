@@ -47,6 +47,7 @@ import { Badge } from "@/components/ui/badge";
 import { useAuth, useUser as useFirebaseUser } from "@/firebase";
 import { signOut } from "firebase/auth";
 import { useRouter } from "next/navigation";
+import { Toaster } from "@/components/ui/toaster";
 
 const vaultItems = [
   { href: "/dashboard/wasiyat", label: "Wasiyat (Wills)", icon: FileText },
@@ -73,7 +74,7 @@ export default function DashboardLayout({
   const router = useRouter();
 
   if (pathname.startsWith('/dashboard/admin')) {
-      return <>{children}</>;
+      return <>{children}<Toaster /></>;
   }
 
   const handleLogout = async () => {
@@ -253,6 +254,7 @@ export default function DashboardLayout({
           </div>
         </header>
         <main className="flex-1 p-4 sm:p-6">{children}</main>
+        <Toaster />
       </SidebarInset>
     </SidebarProvider>
   );
