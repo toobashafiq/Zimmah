@@ -122,42 +122,56 @@ export default function ProfilePage() {
         
         let finalAvatarUrl = values.avatar;
 
-        try {
-            if (values.avatar && values.avatar.startsWith('data:image')) {
+        if (values.avatar && values.avatar.startsWith('data:image')) {
+            try {
                 const imageRef = storageRef(storage, `avatars/${user.uid}`);
                 const snapshot = await uploadString(imageRef, values.avatar, 'data_url');
                 finalAvatarUrl = await getDownloadURL(snapshot.ref);
                 toast({ title: "Avatar Uploaded", description: "Your new photo has been uploaded." });
+            } catch (error) {
+                console.error("Avatar upload failed:", error);
+                toast({ title: "Avatar Upload Failed", description: "Could not upload your new photo. Please try again.", variant: "destructive"});
+                setIsSubmitting(false);
+                return;
             }
+        }
 
-            const updatedValues = {
-                ...values,
-                avatar: finalAvatarUrl,
-                email: user.email,
-            };
-            
+        const updatedValues = {
+            ...values,
+            avatar: finalAvatarUrl,
+            email: user.email, // Ensure email is not overwritten
+        };
+        
+        try {
             await updateProfile(authUser, {
                 displayName: values.fullName,
                 photoURL: finalAvatarUrl,
             });
+        } catch(error) {
+            console.error("Failed to update auth profile:", error);
+            toast({ title: "Update Failed", description: "There was a problem updating your profile name/photo.", variant: "destructive"});
+            setIsSubmitting(false);
+            return;
+        }
 
-            await setDoc(profileDocRef, updatedValues, { merge: true });
-
+        setDoc(profileDocRef, updatedValues, { merge: true })
+        .then(() => {
             toast({
                 title: "Profile Updated",
                 description: "Your personal information has been saved.",
             });
             form.reset(updatedValues, { keepDirty: false });
-
-        } catch (error) {
+        })
+        .catch(async (error) => {
              errorEmitter.emit("permission-error", new FirestorePermissionError({
                 path: profileDocRef.path,
                 operation: "update",
-                requestResourceData: values,
+                requestResourceData: updatedValues,
             }));
-        } finally {
+        })
+        .finally(() => {
             setIsSubmitting(false);
-        }
+        });
     }
     
     const currentUser = form.watch();
