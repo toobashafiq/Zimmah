@@ -86,14 +86,6 @@ export default function DashboardLayout({
     }
   };
 
-  if (userLoading) {
-    return (
-        <div className="flex h-screen items-center justify-center">
-            <Loader2 className="h-8 w-8 animate-spin text-primary" />
-        </div>
-    );
-  }
-
   const userName = user?.displayName || "Test User";
   const userEmail = user?.email || "user@example.com";
   const userInitials = userName ? userName.split(' ').map(n => n[0]).join('') : '';
@@ -255,7 +247,13 @@ export default function DashboardLayout({
             </DropdownMenu>
           </div>
         </header>
-        <main className="flex-1 p-4 sm:p-6">{children}</main>
+        <main className="flex-1 p-4 sm:p-6">
+            {userLoading ? (
+                <div className="flex h-full items-center justify-center">
+                    <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                </div>
+            ) : children}
+        </main>
         <Toaster />
       </SidebarInset>
     </SidebarProvider>
