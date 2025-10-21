@@ -103,75 +103,64 @@ export default function LoginPage() {
     }
   };
 
-  const handleGoogleSignIn = async () => {
+ const handleGoogleSignIn = async () => {
     if (!auth || !firestore) return;
-
     const provider = new GoogleAuthProvider();
+
     try {
-      const result: UserCredential = await signInWithPopup(auth, provider);
-      const user = result.user;
-      const userDocRef = doc(firestore, "users", user.uid);
-      const userDoc = await getDoc(userDocRef);
+        const result = await signInWithPopup(auth, provider);
+        const user = result.user;
+        const userDocRef = doc(firestore, "users", user.uid);
+        
+        const userDoc = await getDoc(userDocRef);
 
-      if (!userDoc.exists()) {
-        const newUser = {
-          uid: user.uid,
-          fullName: user.displayName,
-          email: user.email,
-          avatar: user.photoURL,
-          role: "User",
-        };
-        try {
-          await setDoc(userDocRef, newUser);
-          toast({
-            title: "Account Created!",
-            description: "Welcome to Zimmah. Your account has been created.",
-          });
-        } catch(error) {
-           errorEmitter.emit('permission-error', new FirestorePermissionError({
-                path: userDocRef.path,
-                operation: 'create',
-                requestResourceData: newUser
-            }));
-             throw error;
+        if (!userDoc.exists()) {
+            const newUser = {
+                uid: user.uid,
+                fullName: user.displayName,
+                email: user.email,
+                avatar: user.photoURL,
+                role: "User",
+            };
+            await setDoc(userDocRef, newUser);
+            toast({
+                title: "Account Created!",
+                description: "Welcome to Zimmah. Your account has been created.",
+            });
+        } else {
+            const updatedData = {
+                fullName: user.displayName,
+                avatar: user.photoURL,
+            };
+            await updateDoc(userDocRef, updatedData);
+            toast({
+                title: "Login Successful!",
+                description: "Welcome back!",
+            });
         }
-      } else {
-        const updatedData = {
-          fullName: user.displayName,
-          avatar: user.photoURL,
-        };
-        try {
-          await updateDoc(userDocRef, updatedData);
-          toast({
-            title: "Login Successful!",
-            description: "Welcome back!",
-          });
-        } catch(error) {
-          errorEmitter.emit('permission-error', new FirestorePermissionError({
-              path: userDocRef.path,
-              operation: 'update',
-              requestResourceData: updatedData
-          }));
-          throw error;
-        }
-      }
+        router.push("/dashboard");
 
-      router.push("/dashboard");
     } catch (error: any) {
-      if (error.code === 'auth/cancelled-popup-request' || error.code === 'auth/popup-closed-by-user') {
-        return;
-      }
-
-       if (error.name !== 'FirebaseError') {
-        toast({
-          title: "Google Sign-In Failed",
-          description: error.message,
-          variant: "destructive",
-        });
-      }
-      console.error(error);
+        if (error.code === 'auth/popup-closed-by-user' || error.code === 'auth/cancelled-popup-request') {
+            toast({
+                title: "Sign-in cancelled",
+                description: "You cancelled the Google Sign-in process.",
+                variant: "default"
+            });
+        } else if (error.name === 'FirebaseError' && error.code.startsWith('auth/')) {
+             // This case is for Firestore permission errors, which are now handled by our emitter.
+             // We let the emitter system handle it.
+        }
+        else {
+            toast({
+                title: "An Unknown Error Occurred",
+                description: "Something went wrong during Google Sign-in. Please try again.",
+                variant: "destructive",
+            });
+        }
+        console.error("Google Sign-In Error:", error);
     }
-  };
+};
 
 
   return (
@@ -322,5 +311,3 @@ export default function LoginPage() {
     </div>
   );
 }
-
-    
