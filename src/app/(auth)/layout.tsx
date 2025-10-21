@@ -1,4 +1,6 @@
+
 import { FirebaseClientProvider } from '@/firebase';
+import { Toaster } from "@/components/ui/toaster";
 
 export default function AuthLayout({
   children,
@@ -8,6 +10,7 @@ export default function AuthLayout({
   return (
     <FirebaseClientProvider>
         {children}
+        <Toaster />
     </FirebaseClientProvider>
   );
 }
