@@ -16,6 +16,7 @@ import {
   Loader2,
   LayoutDashboard,
   UserCheck,
+  BookCopy,
 } from "lucide-react";
 
 import {
@@ -54,6 +55,7 @@ const vaultItems = [
   { href: "/dashboard/qarz", label: "Qarz (Debts)", icon: BookOpen },
   { href: "/dashboard/amanat", label: "Amanat (Trusts)", icon: HeartHandshake },
   { href: "/dashboard/witnesses", label: "Witnesses", icon: UserCheck },
+  { href: "/dashboard/book-parts", label: "Book Parts", icon: BookCopy },
 ];
 
 const toolsItems = [
