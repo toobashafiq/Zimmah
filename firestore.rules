@@ -1,135 +1,25 @@
-/**
- * @fileoverview Firestore Security Rules for Zimmah Digital Vault.
- *
- * Core Philosophy:
- * This ruleset enforces a strict user-ownership model for private data,
- * where users can only access their own resources. Public data is read-only.
- * The rules are designed to prevent unauthorized data access and modification.
- *
- * Data Structure:
- * - /users/{userId}: Stores user profiles. 'userId' must match the Firebase Auth UID.
- * - /users/{userId}/qarzs/{qarzId}: Stores debt records owned by the user.
- * - /users/{userId}/amanats/{amanatId}: Stores entrusted items owned by the user.
- * - /users/{userId}/wasiyats/{wasiyatId}: Stores will records owned by the user.
- * - /users/{userId}/notifications/{notificationId}: Stores notifications for the user.
- *
- * Key Security Decisions:
- * - Users can only create, read, update, and delete their own data under their user ID.
- * - No global listing of users is allowed.
- * - Write operations are strictly controlled based on ownership.
- *
- * Denormalization for Authorization:
- * - Ownership is enforced by matching the `userId` path parameter with the authenticated user's UID.
- *   For example, to update a Qarz document at `/users/{userId}/qarzs/{qarzId}`, the `userId` must match `request.auth.uid`.
- */
 rules_version = '2';
+
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    /**
-     * @description Checks if the user is signed in.
-     */
-    function isSignedIn() {
-      return request.auth != null;
-    }
-
-    /**
-     * @description Checks if the authenticated user's ID matches the provided user ID.
-     */
-    function isOwner(userId) {
-      return isSignedIn() && request.auth.uid == userId;
-    }
-
-    /**
-     * @description Checks if the authenticated user is the owner and the resource exists.
-     */
-    function isExistingOwner(userId) {
-      return isOwner(userId) && resource != null;
-    }
-
-    /**
-     * @description Rules for the /users/{userId} collection.
-     * @path /users/{userId}
-     * @allow (create) User with matching UID can create their profile.
-     * @allow (get) User with matching UID can read their profile.
-     * @deny (update) User cannot update another user's profile.
-     * @deny (delete) User cannot delete another user's profile.
-     * @principle Enforces user-ownership.
-     */
+    // Rule for the top-level 'users' collection
     match /users/{userId} {
-      allow get: if isOwner(userId);
-      allow list: if false;
-      allow create: if isOwner(userId) && request.resource.data.id == userId;
-      allow update: if isExistingOwner(userId) && request.resource.data.id == resource.data.id;
-      allow delete: if isExistingOwner(userId);
+      // Allow a user to read and write to their own user document.
+      allow read, write: if request.auth.uid == userId;
+
+      // Rules for all subcollections under a user's document
+      match /{subcollection}/{docId} {
+        // Allow users to create, read, update, and delete documents in their own subcollections.
+        // 'read' covers 'get' and 'list'. 'write' covers 'create', 'update', 'delete'.
+        allow read, write: if request.auth.uid == userId;
+      }
     }
 
-    /**
-     * @description Rules for the /users/{userId}/qarzs/{qarzId} collection.
-     * @path /users/{userId}/qarzs/{qarzId}
-     * @allow (create) User with matching UID can create a Qarz record.
-     * @allow (get) User with matching UID can read their own Qarz record.
-     * @deny (update) User cannot update another user's Qarz record.
-     * @deny (delete) User cannot delete another user's Qarz record.
-     * @principle Enforces user-ownership for Qarz records.
-     */
-    match /users/{userId}/qarzs/{qarzId} {
-      allow get: if isOwner(userId);
-      allow list: if isOwner(userId);
-      allow create: if isOwner(userId);
-      allow update: if isExistingOwner(userId);
-      allow delete: if isExistingOwner(userId);
-    }
-
-    /**
-     * @description Rules for the /users/{userId}/amanats/{amanatId} collection.
-     * @path /users/{userId}/amanats/{amanatId}
-     * @allow (create) User with matching UID can create an Amanat record.
-     * @allow (get) User with matching UID can read their own Amanat record.
-     * @deny (update) User cannot update another user's Amanat record.
-     * @deny (delete) User cannot delete another user's Amanat record.
-     * @principle Enforces user-ownership for Amanat records.
-     */
-    match /users/{userId}/amanats/{amanatId} {
-      allow get: if isOwner(userId);
-      allow list: if isOwner(userId);
-      allow create: if isOwner(userId);
-      allow update: if isExistingOwner(userId);
-      allow delete: if isExistingOwner(userId);
-    }
-
-    /**
-     * @description Rules for the /users/{userId}/wasiyats/{wasiyatId} collection.
-     * @path /users/{userId}/wasiyats/{wasiyatId}
-     * @allow (create) User with matching UID can create a Wasiyat record.
-     * @allow (get) User with matching UID can read their own Wasiyat record.
-     * @deny (update) User cannot update another user's Wasiyat record.
-     * @deny (delete) User cannot delete another user's Wasiyat record.
-     * @principle Enforces user-ownership for Wasiyat records.
-     */
-    match /users/{userId}/wasiyats/{wasiyatId} {
-      allow get: if isOwner(userId);
-      allow list: if isOwner(userId);
-      allow create: if isOwner(userId);
-      allow update: if isExistingOwner(userId);
-      allow delete: if isExistingOwner(userId);
-    }
-
-    /**
-     * @description Rules for the /users/{userId}/notifications/{notificationId} collection.
-     * @path /users/{userId}/notifications/{notificationId}
-     * @allow (create) User with matching UID can create a Notification record.
-     * @allow (get) User with matching UID can read their own Notification record.
-     * @deny (update) User cannot update another user's Notification record.
-     * @deny (delete) User cannot delete another user's Notification record.
-     * @principle Enforces user-ownership for Notification records.
-     */
-    match /users/{userId}/notifications/{notificationId} {
-      allow get: if isOwner(userId);
-      allow list: if isOwner(userId);
-      allow create: if isOwner(userId);
-      allow update: if isExistingOwner(userId);
-      allow delete: if isExistingOwner(userId);
+    // Explicitly allow list operations on all collections for admins.
+    // This is a placeholder for future admin functionality.
+    match /{document=**} {
+      allow read, list: if get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'Admin';
     }
   }
 }
