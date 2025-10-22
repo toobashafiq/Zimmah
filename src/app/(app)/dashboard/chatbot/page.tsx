@@ -37,7 +37,7 @@ export default function ChatbotPage() {
   const { toast } = useToast();
   const [isPending, startTransition] = useTransition();
   const [messages, setMessages] = useState<Message[]>([initialBotMessage]);
-  const scrollAreaRef = useRef<HTMLDivElement>(null);
+  const scrollViewportRef = useRef<HTMLDivElement>(null);
 
 
   const form = useForm<z.infer<typeof chatSchema>>({
@@ -48,10 +48,9 @@ export default function ChatbotPage() {
   });
 
   useEffect(() => {
-    const scrollAreaElement = (scrollAreaRef.current?.firstChild as HTMLElement)?.firstChild as HTMLElement;
-    if (scrollAreaElement) {
-        scrollAreaElement.scrollTo({
-            top: scrollAreaElement.scrollHeight,
+    if (scrollViewportRef.current) {
+        scrollViewportRef.current.scrollTo({
+            top: scrollViewportRef.current.scrollHeight,
             behavior: 'smooth',
         });
     }
@@ -89,7 +88,7 @@ export default function ChatbotPage() {
       
       <Card className="flex-1 flex flex-col border-2">
           <CardContent className="flex-1 flex flex-col p-0">
-              <ScrollArea className="flex-1" ref={scrollAreaRef}>
+              <ScrollArea className="flex-1" viewportRef={scrollViewportRef}>
                  <div className="space-y-6 p-6">
                   {messages.map((msg, index) => (
                     <div key={index} className={cn("flex items-start gap-3", msg.role === 'user' ? 'justify-end' : 'justify-start')}>
