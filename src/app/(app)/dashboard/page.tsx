@@ -39,6 +39,7 @@ import {
   DialogTitle,
   DialogTrigger,
   DialogFooter,
+  DialogClose,
 } from "@/components/ui/dialog";
 import { useState, useMemo } from "react";
 import { collection, orderBy, query, doc, updateDoc, deleteDoc } from "firebase/firestore";
@@ -67,7 +68,6 @@ export default function DashboardPage() {
     const router = useRouter();
     const { toast } = useToast();
     const [itemToDelete, setItemToDelete] = useState<{ id: string; path: string } | null>(null);
-    const [recordToUpdate, setRecordToUpdate] = useState<{ path: string; newStatus: string } | null>(null);
     const [selectedRecord, setSelectedRecord] = useState<SelectedRecord>(null);
 
 
@@ -131,9 +131,6 @@ export default function DashboardPage() {
                 operation: "update",
                 requestResourceData: updateData,
             }));
-        })
-        .finally(() => {
-            setRecordToUpdate(null);
         });
     };
 
@@ -232,12 +229,14 @@ export default function DashboardPage() {
                                 </AlertDialogFooter>
                             </AlertDialogContent>
                         </AlertDialog>
-                        <Button variant="outline" onClick={() => router.push(`/dashboard/${selectedRecord.type}?id=${selectedRecord.id}`)}>
-                            <Edit className="mr-2 h-4 w-4" />Edit
-                        </Button>
+                        <DialogClose asChild>
+                            <Button variant="outline" onClick={() => router.push(`/dashboard/${selectedRecord.type}?id=${selectedRecord.id}`)}>
+                                <Edit className="mr-2 h-4 w-4" />Edit
+                            </Button>
+                        </DialogClose>
                         <AlertDialog>
                             <AlertDialogTrigger asChild>
-                                <Button variant="destructive" onClick={() => setItemToDelete({ id: selectedRecord.id, path: recordPath })}>
+                                <Button variant="destructive">
                                     <Trash2 className="mr-2 h-4 w-4" />Delete
                                 </Button>
                             </AlertDialogTrigger>
@@ -250,13 +249,16 @@ export default function DashboardPage() {
                                 </AlertDialogHeader>
                                 <AlertDialogFooter>
                                     <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                    <AlertDialogAction onClick={handleDelete}>Delete</AlertDialogAction>
+                                    <AlertDialogAction onClick={() => {
+                                        setItemToDelete({ id: selectedRecord.id, path: recordPath });
+                                        handleDelete();
+                                    }}>Delete</AlertDialogAction>
                                 </AlertDialogFooter>
                             </AlertDialogContent>
                         </AlertDialog>
                         </>
                     ) : (
-                        <Button disabled><CheckCircle className="mr-2 h-4 w-4" />{selectedRecord.status}</Button>
+                       <Button disabled><CheckCircle className="mr-2 h-4 w-4" />{selectedRecord.status}</Button>
                     )}
                 </DialogFooter>
             </DialogContent>
@@ -332,7 +334,7 @@ export default function DashboardPage() {
                                         <Button size="sm" variant="outline" onClick={() => router.push(`/dashboard/wasiyat?id=${item.id}`)}><Edit className="mr-2 h-4 w-4" />Edit</Button>
                                          <AlertDialog>
                                             <AlertDialogTrigger asChild>
-                                                <Button size="sm" variant="destructive" onClick={() => setItemToDelete({ id: item.id, path: `users/${user?.uid}/wasiyats/${item.id}` })}><Trash2 className="mr-2 h-4 w-4" />Delete</Button>
+                                                <Button size="sm" variant="destructive"><Trash2 className="mr-2 h-4 w-4" />Delete</Button>
                                             </AlertDialogTrigger>
                                             <AlertDialogContent>
                                                 <AlertDialogHeader>
@@ -342,8 +344,11 @@ export default function DashboardPage() {
                                                     </AlertDialogDescription>
                                                 </AlertDialogHeader>
                                                 <AlertDialogFooter>
-                                                    <AlertDialogCancel onClick={() => setItemToDelete(null)}>Cancel</AlertDialogCancel>
-                                                    <AlertDialogAction onClick={handleDelete}>Continue</AlertDialogAction>
+                                                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                                    <AlertDialogAction onClick={() => {
+                                                        setItemToDelete({ id: item.id, path: `users/${user?.uid}/wasiyats/${item.id}` });
+                                                        handleDelete();
+                                                    }}>Continue</AlertDialogAction>
                                                 </AlertDialogFooter>
                                             </AlertDialogContent>
                                         </AlertDialog>
