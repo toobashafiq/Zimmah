@@ -110,9 +110,8 @@ export default function DashboardPage() {
 
     const loading = wasiyatLoading || qarzLoading || amanatLoading;
 
-    const handleStatusUpdate = async () => {
-        if (!recordToUpdate || !firestore) return;
-        const { path, newStatus } = recordToUpdate;
+    const handleStatusUpdate = async (path: string, newStatus: string) => {
+        if (!firestore) return;
         const docRef = doc(firestore, path);
         const updateData = { status: newStatus };
         
@@ -171,6 +170,7 @@ export default function DashboardPage() {
         const isPending = isQarz ? selectedRecord.status === 'Pending' : selectedRecord.status === 'Entrusted';
         const newStatus = isQarz ? 'Paid' : 'Returned';
         const statusText = isQarz ? (isPending ? "Pending Payment" : "Paid in Full") : selectedRecord.status;
+        const recordPath = `users/${user?.uid}/${selectedRecord.type}s/${selectedRecord.id}`;
 
 
         return (
@@ -215,7 +215,7 @@ export default function DashboardPage() {
                         <>
                         <AlertDialog>
                              <AlertDialogTrigger asChild>
-                                <Button onClick={() => setRecordToUpdate({ path: `users/${user?.uid}/${selectedRecord.type}s/${selectedRecord.id}`, newStatus: newStatus })}>
+                                <Button>
                                     <CheckCircle className="mr-2 h-4 w-4" />Mark as {newStatus}
                                 </Button>
                              </AlertDialogTrigger>
@@ -228,7 +228,7 @@ export default function DashboardPage() {
                                 </AlertDialogHeader>
                                 <AlertDialogFooter>
                                     <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                    <AlertDialogAction onClick={handleStatusUpdate}>Confirm</AlertDialogAction>
+                                    <AlertDialogAction onClick={() => handleStatusUpdate(recordPath, newStatus)}>Confirm</AlertDialogAction>
                                 </AlertDialogFooter>
                             </AlertDialogContent>
                         </AlertDialog>
@@ -237,7 +237,7 @@ export default function DashboardPage() {
                         </Button>
                         <AlertDialog>
                             <AlertDialogTrigger asChild>
-                                <Button variant="destructive" onClick={() => setItemToDelete({ id: selectedRecord.id, path: `users/${user?.uid}/${selectedRecord.type}s/${selectedRecord.id}` })}>
+                                <Button variant="destructive" onClick={() => setItemToDelete({ id: selectedRecord.id, path: recordPath })}>
                                     <Trash2 className="mr-2 h-4 w-4" />Delete
                                 </Button>
                             </AlertDialogTrigger>
@@ -427,20 +427,6 @@ export default function DashboardPage() {
         </Dialog>
       </section>
     </div>
-    <AlertDialog open={!!recordToUpdate}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Confirm Status Change</AlertDialogTitle>
-          <AlertDialogDescription>
-            Do you really want to mark this record as {recordToUpdate?.newStatus}? This action cannot be undone.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel onClick={() => setRecordToUpdate(null)}>Cancel</AlertDialogCancel>
-          <AlertDialogAction onClick={handleStatusUpdate}>Confirm</AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
     </>
   );
 }
