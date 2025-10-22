@@ -18,6 +18,7 @@ import {
   UserCheck,
   BookCopy,
 } from "lucide-react";
+import { useState, useEffect } from "react";
 
 import {
   SidebarProvider,
@@ -74,6 +75,11 @@ export default function DashboardLayout({
   const auth = useAuth();
   const { user, loading: userLoading } = useFirebaseUser();
   const router = useRouter();
+  const [isClient, setIsClient] = useState(false);
+
+  useEffect(() => {
+    setIsClient(true);
+  }, []);
 
   if (pathname.startsWith('/dashboard/admin')) {
       return <>{children}<Toaster /></>;
@@ -92,6 +98,14 @@ export default function DashboardLayout({
   const notificationCount = 0;
   const isAdmin = user?.email === ADMIN_EMAIL;
 
+
+  if (!isClient) {
+    return (
+      <div className="flex h-screen items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
 
   return (
     <SidebarProvider>
