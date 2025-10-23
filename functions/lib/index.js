@@ -1,3 +1,4 @@
+
 "use strict";
 var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
     if (k2 === undefined) k2 = k;
@@ -41,12 +42,12 @@ const functions = __importStar(require("firebase-functions"));
 const admin = __importStar(require("firebase-admin"));
 const mail_1 = __importDefault(require("@sendgrid/mail"));
 admin.initializeApp();
-// Set SendGrid API Key directly.
-// IMPORTANT: For better security, it's recommended to store this key in Firebase environment configuration.
-// Run: firebase functions:config:set sendgrid.key="YOUR_SENDGRID_API_KEY"
+// Set SendGrid API Key.
+// IMPORTANT: For better security, store this in Firebase environment configuration.
+// Run: firebase functions:config:set sendgrid.key="YOUR_API_KEY"
 // And then use: sgMail.setApiKey(functions.config().sendgrid.key);
-mail_1.default.setApiKey("[REDACTED_SENDGRID_API_KEY]");
-// Function: trigger when new pending_users doc is created
+mail_1.default.setApiKey(functions.config().sendgrid.key);
+// Function: trigger when new pending_users doc is created to send email
 exports.sendOtpEmail = functions.firestore
     .document("pending_users/{userId}")
     .onCreate(async (snap) => {
